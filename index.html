@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <title>UnoCalc prototype</title>
 <meta name="claude:search" content="Clickable phone prototype of a score keeper for the UNO card game. Start a session, add players, finish rounds, enter each hand as cards and see totals or a round-by-round table, with a history of games and a rules page. Bold red, blue, green and yellow card look. Photo reading is simulated with sample cards.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#cf1f28">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="UnoCalc">
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#18181b);--ink:light-dark(#1b1b1f,#f5f5f6);--soft:light-dark(#f1efec,#2a2a2f);--dim:light-dark(#5f5c58,#b4b2b8);--red:#cf1f28;--blue:#0b57c2;--green:#1c7a30;--yellow:#ffc71f;--bad:light-dark(#b3121b,#ff8f8f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -17,10 +21,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-u
 #app.fill{background:var(--g);color:var(--t)}
 .fill.red{--g:var(--red);--t:#fff}.fill.blue{--g:var(--blue);--t:#fff}.fill.green{--g:var(--green);--t:#fff}.fill.yellow{--g:var(--yellow);--t:#1b1b1f}
 header,main,footer{width:100%;max-width:560px;margin-inline:auto;padding-inline:20px}
-header{display:flex;align-items:center;gap:8px;padding-block:10px;padding-left:8px;min-height:64px}
+header{display:flex;align-items:center;gap:8px;padding-block:calc(10px + env(safe-area-inset-top,0px)) 10px;padding-left:8px;min-height:64px}
+main:first-child{padding-top:env(safe-area-inset-top,0px)}
 header b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{flex:1;padding-bottom:28px}
-footer{position:sticky;bottom:0;display:grid;gap:10px;padding-block:12px 20px;background:var(--bg)}
+footer{position:sticky;bottom:0;display:grid;gap:10px;padding-block:12px max(20px,env(safe-area-inset-bottom,0px));background:var(--bg)}
 .fill footer{background:var(--g)}
 h1{font-size:34px;line-height:1.08;font-weight:900;margin:4px 0 16px;overflow-wrap:anywhere}
 h2{font-size:20px;line-height:1.2;font-weight:700;margin:28px 0 10px}
@@ -33,7 +38,9 @@ button,.btn{font:inherit;color:inherit;border:0;background:none;cursor:pointer;t
 :focus-visible{outline:3px solid light-dark(#1b1b1f,#fff);outline-offset:2px}.fill :focus-visible{outline-color:currentColor}
 label.f{display:block;font-weight:700;margin-bottom:6px}
 input[type=text]{width:100%;height:52px;padding:0 16px;border:2px solid transparent;border-radius:14px;background:var(--soft);color:var(--ink);font:inherit;font-size:17px}
-input[type=text]:focus{border-color:var(--blue);outline:0}
+input[type=text]:focus,select:focus{border-color:var(--blue);outline:0}
+select{width:100%;height:52px;margin-bottom:8px;padding:0 44px 0 16px;border:2px solid transparent;border-radius:14px;font:inherit;font-size:17px;color:var(--ink);appearance:none;-webkit-appearance:none;background:var(--soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center/22px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .add{display:flex;gap:8px}.add button{width:52px;height:52px;border-radius:14px;background:var(--blue);color:#fff}
 ul{list-style:none;margin:0;padding:0}
 .rows li{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid var(--soft)}
@@ -91,8 +98,14 @@ const ranking=s=>{
 // ---------- state ----------
 const sample=()=>({id:'sample',sample:true,name:'Friday evening',players:['Anna','Mark','Lena'],status:'done',at:Date.now()-864e5,
   rounds:[[[],['r7','bS','y3'],['g9','wW']],[['b4','r4'],[],['yD','g1']],[['g2'],['r8','b8'],[]]]});
-let S={sessions:[sample()],cur:null,draft:null,hand:0,tab:'total',pick:'r'};
+let S={sessions:[sample()],people:null,cur:null,draft:null,hand:0,tab:'total',pick:'r'};
 try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
+// Saved players are only names to pick from. Every game keeps its own copy of the names,
+// so deleting a saved player never changes a game.
+const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+const known=n=>S.people.find(p=>same(p,n));
+const remember=n=>{if(!known(n)){S.people.push(n);S.people.sort((a,b)=>a.localeCompare(b))}};
+if(!S.people){S.people=[];[...S.sessions.filter(s=>!s.sample).flatMap(s=>s.players),...(S.draft?.players||[])].forEach(remember)}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const cur=()=>S.sessions.find(s=>s.id===S.cur);
 let photos={}, reading=null, armed=null, error='';
@@ -123,15 +136,15 @@ const go=r=>{if(location.hash.slice(1)===r)render();else location.hash=r};
 const screens={
 home:()=>['red',`<main><div class="fan" aria-hidden="true">${['b7','gR','wF','yD','r1'].map((c,i)=>`<div style="transform:translateX(-50%) rotate(${(i-2)*15}deg)">${card(c)}</div>`).join('')}</div>
   <h1 style="font-size:52px;margin-top:28px">UnoCalc</h1></main>
-  <footer><button class="btn" data-a="new">New game</button><button class="btn" data-a="history">Load game / History</button><button class="btn alt" data-a="rules">Rules</button></footer>`],
+  <footer><button class="btn" data-a="new">New game</button><button class="btn" data-a="history">Load game / History</button><div class="pair"><button class="btn alt" data-a="players">Players</button><button class="btn alt" data-a="rules">Rules</button></div></footer>`],
 
 new:()=>['',top('New game','home')+`<main><h1>Choose a game type</h1>
   <button class="type" data-a="classic"><div>${card('r7')}</div><span><strong>Classic</strong>Lowest total wins. Play as many rounds as you like.</span></button>
   <p class="dim" style="margin-top:18px">Other game types can be added here later.</p></main>`],
 
-setup:()=>{const d=S.draft;return ['',top('Classic','new')+`<main><h1>Who is playing?</h1>
+setup:()=>{const d=S.draft,free=S.people.filter(p=>!d.players.some(q=>same(p,q)));return ['',top('Classic','new')+`<main><h1>Who is playing?</h1>
   <label class="f" for="sname">Session name</label><input type="text" id="sname" maxlength="60" autocomplete="off" value="${esc(d.name)}">
-  <h2 id="pl">Players</h2><form class="add" id="addform"><input type="text" id="pname" aria-labelledby="pl" placeholder="Player name" maxlength="24" autocomplete="off" enterkeyhint="done" value="${esc(d.typed)}"><button class="icon" aria-label="Add player">${icon('plus')}</button></form>${err()}
+  <h2 id="pl">Players</h2>${free.length?`<select id="saved" aria-label="Choose a saved player"><option value="">Choose a saved player</option>${free.map(p=>`<option>${esc(p)}</option>`).join('')}</select>`:''}<form class="add" id="addform"><input type="text" id="pname" aria-labelledby="pl" placeholder="${free.length?'Or type a new name':'Player name'}" maxlength="24" autocomplete="off" enterkeyhint="done" value="${esc(d.typed)}"><button class="icon" aria-label="Add player">${icon('plus')}</button></form>${err()}
   <ul class="rows">${d.players.map((p,i)=>`<li><span class="n">${esc(p)}</span><button class="icon" data-a="drop" data-i="${i}" aria-label="Remove ${esc(p)}">${icon('x')}</button></li>`).join('')}</ul></main>
   <footer><button class="btn go" data-a="start">Start game</button></footer>`]},
 
@@ -150,6 +163,10 @@ hand:()=>{const s=cur(),i=S.hand,h=s.pending[i],ph=photos[s.id+i],busy=reading==
 history:()=>{const row=s=>{const r=ranking(s);return `<li><button class="row" data-a="open" data-i="${s.id}"><span class="n">${esc(s.name)}<small>${s.status==='done'?esc(r.filter(p=>p.place===1).map(p=>p.name).join(' and '))+' won, ':''}${plural(s.rounds.length,'round')}, ${plural(s.players.length,'player')}${s.sample?' (sample)':''}</small></span>${s.status==='done'?'':'<span class="tag y">Continue</span>'}</button><button class="${armed===s.id?'link':'icon'}" data-a="del" data-i="${s.id}" aria-label="Delete ${esc(s.name)}">${armed===s.id?'Delete?':icon('x')}</button></li>`};
   const l=[...S.sessions].sort((a,b)=>b.at-a.at),open=l.filter(s=>s.status!=='done'),done=l.filter(s=>s.status==='done');
   return ['',top('Home','home')+`<main><h1>Load game / History</h1>${open.length?`<h2>In progress</h2><ul class="rows">${open.map(row).join('')}</ul>`:''}${done.length?`<h2>Finished</h2><ul class="rows">${done.map(row).join('')}</ul>`:''}${l.length?'':'<p>No games yet. Games appear here as soon as you start them.</p><button class="btn go" data-a="new">New game</button>'}</main>`]},
+
+players:()=>['',top('Home','home')+`<main><h1>Players</h1><p class="dim">Everyone you add to a game is saved here, so you can pick them next time.</p>
+  <form class="add" id="personform"><input type="text" id="person" aria-label="New player name" placeholder="Player name" maxlength="24" autocomplete="off" enterkeyhint="done"><button class="icon" aria-label="Save player">${icon('plus')}</button></form>${err()}
+  ${S.people.length?`<ul class="rows">${S.people.map(p=>{const n=S.sessions.filter(s=>!s.sample&&s.players.some(q=>same(p,q))).length,k='person:'+p;return `<li><span class="n">${esc(p)}<small>${n?plural(n,'game'):'No games yet'}</small></span><button class="${armed===k?'link':'icon'}" data-a="forget" data-i="${esc(p)}" aria-label="Delete ${esc(p)}">${armed===k?'Delete?':icon('x')}</button></li>`}).join('')}</ul><p class="dim" style="margin-top:14px">Deleting a player here does not change your games or history.</p>`:'<p>No saved players yet.</p>'}</main>`],
 
 rules:()=>['',top('Home','home')+`<main><h1>Classic rules</h1>
   <p>Get rid of all your cards first. The round ends the moment someone plays their last card.</p>
@@ -176,14 +193,14 @@ function results(s){const r=ranking(s),done=s.status==='done',max=Math.max(1,...
 
 // ---------- actions ----------
 const blank=s=>s.players.map(()=>({cards:[],done:false}));
-const addPlayer=()=>{const d=S.draft,n=d.typed.trim();if(!n)return true;
+const addPlayer=()=>{const d=S.draft,typed=d.typed.trim(),n=known(typed)||typed;if(!n)return true;
   if(d.players.some(p=>p.toLowerCase()===n.toLowerCase())){error=n+' is already in the list.';return false}
   if(d.players.length>=10){error='Up to 10 players can play.';return false}
-  d.players.push(n);d.typed='';return true};
+  d.players.push(n);remember(n);d.typed='';return true};
 const setOut=(s,i)=>{const other=s.pending.findIndex((h,k)=>k!==i&&h.done&&!h.cards.length);
   if(other>=0){error=s.players[other]+' already went out this round.';return false}return true};
 const act={
-  home:()=>go('home'),new:()=>go('new'),history:()=>go('history'),rules:()=>go('rules'),game:()=>go('game'),
+  home:()=>go('home'),new:()=>go('new'),history:()=>go('history'),rules:()=>go('rules'),players:()=>go('players'),game:()=>go('game'),
   classic(){S.draft={name:when(Date.now()),players:[],typed:''};go('setup')},
   drop(i){S.draft.players.splice(+i,1);render()},
   start(){const d=S.draft;if(!addPlayer())return render();if(d.players.length<2){error='Add at least 2 players.';return render()}
@@ -206,6 +223,7 @@ const act={
   finish(){if(armed!=='finish'){armed='finish';return render()}const s=cur();s.status='done';s.at=Date.now();render(true)},
   tab(t){S.tab=t;render()},
   open(id){S.cur=id;S.tab='total';go('game')},
+  forget(n){const k='person:'+n;if(armed!==k){armed=k;return render()}S.people=S.people.filter(p=>p!==n);render()},
   del(id){if(armed!==id){armed=id;return render()}S.sessions=S.sessions.filter(s=>s.id!==id);render()}
 };
 function clearPhotos(){Object.values(photos).forEach(u=>URL.revokeObjectURL(u));photos={};reading=null}
@@ -218,17 +236,28 @@ function render(up){
   if(!screens[r]||(r==='setup'&&!S.draft)||(r==='game'&&!s)||(r==='hand'&&!s?.pending))r=r==='hand'&&s?'game':'home';
   const [ground,html]=screens[r]();
   app.className=ground?'fill '+ground:'';app.innerHTML=html;error='';save();
+  // Colour the strips around the screen on phones.
+  const back=ground?getComputedStyle(app).backgroundColor:'';
+  document.documentElement.style.background=document.body.style.background=back;
+  document.querySelector('meta[name=theme-color]').content=back||getComputedStyle(document.body).backgroundColor;
   if(up===true)scrollTo(0,0);
 }
 addEventListener('hashchange',()=>{armed=null;render(true)});
 app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const was=armed;act[b.dataset.a](b.dataset.i);if(armed&&armed===was){armed=null}});
 app.addEventListener('input',e=>{if(e.target.id==='sname')S.draft.name=e.target.value;if(e.target.id==='pname')S.draft.typed=e.target.value;save()});
-app.addEventListener('submit',e=>{e.preventDefault();addPlayer();render();document.getElementById('pname').focus()});
-app.addEventListener('change',e=>{if(e.target.id!=='photo'||!e.target.files[0])return;
+app.addEventListener('submit',e=>{e.preventDefault();
+  if(e.target.id==='personform'){const n=document.getElementById('person').value.trim();
+    if(n&&known(n))error=known(n)+' is already saved.';else if(n)remember(n);
+    armed=null;render();document.getElementById('person').focus();return}
+  addPlayer();render();document.getElementById('pname').focus()});
+app.addEventListener('change',e=>{
+  if(e.target.id==='saved'&&e.target.value){const typed=S.draft.typed;S.draft.typed=e.target.value;addPlayer();S.draft.typed=typed;return render()}
+  if(e.target.id!=='photo'||!e.target.files[0])return;
   const s=cur(),i=S.hand,h=s.pending[i],k=s.id+i;if(photos[k])URL.revokeObjectURL(photos[k]);photos[k]=URL.createObjectURL(e.target.files[0]);
   h.cards=[];h.done=false;h.simulated=false;reading=i;render();
   setTimeout(()=>{if(reading!==i||s.pending?.[i]!==h)return;reading=null;h.cards=sampleHand();h.simulated=true;render()},900)});
 render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
