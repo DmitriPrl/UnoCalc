@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>UnoCalc prototype</title>
-<meta name="claude:search" content="Clickable phone prototype of a score keeper for the UNO card game. Start a session, add players, finish rounds, enter each hand as cards and see totals or a round-by-round table, with a history of games and a rules page. Bold red, blue, green and yellow card look. Photo reading is simulated with sample cards.">
+<title>UnoCalc</title>
+<meta name="claude:search" content="Clickable phone prototype of a score keeper for the UNO card game. Start a session, add players, finish rounds, enter each hand as cards and see totals or a round-by-round table, with a history of games and a rules page. Bold red, blue, green and yellow card look. A photo of a hand is read by AI where the site has its server part set up.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#cf1f28">
 <link rel="manifest" href="manifest.webmanifest">
@@ -108,7 +108,11 @@ const remember=n=>{if(!known(n)){S.people.push(n);S.people.sort((a,b)=>a.localeC
 if(!S.people){S.people=[];[...S.sessions.filter(s=>!s.sample).flatMap(s=>s.players),...(S.draft?.players||[])].forEach(remember)}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const cur=()=>S.sessions.find(s=>s.id===S.cur);
-let photos={}, reading=null, armed=null, error='';
+// Photos being read, by session and player: {url, file, busy, problem}. Kept in memory only.
+let photos={}, armed=null, error='';
+const CODE='unocalc.code';
+const getCode=()=>{try{return localStorage.getItem(CODE)||''}catch{return ''}};
+const setCode=c=>{try{c?localStorage.setItem(CODE,c):localStorage.removeItem(CODE)}catch{}};
 
 // ---------- helpers ----------
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -150,10 +154,12 @@ setup:()=>{const d=S.draft,free=S.people.filter(p=>!d.players.some(q=>same(p,q))
 
 game:()=>{const s=cur();return s.status==='playing'?playing(s):s.status==='collecting'?collecting(s):results(s)},
 
-hand:()=>{const s=cur(),i=S.hand,h=s.pending[i],ph=photos[s.id+i],busy=reading===i;return ['',top(ord(s.rounds.length+1)+' round','game')+`<main><h1>${esc(s.players[i])}</h1>
-  ${ph?`<img class="shot" src="${ph}" alt="Photo of the cards">`:''}
-  ${h.simulated?'<p class="note">Prototype: the photo was not read. These are sample cards, so change them to the real ones.</p>':''}
-  <div class="two"><label class="btn cam">${ph?'Retake photo':'Take photo'}<input type="file" id="photo" accept="image/*" capture="environment"></label><button class="btn" data-a="out">No cards left</button></div>
+hand:()=>{const s=cur(),i=S.hand,h=s.pending[i],ph=photos[s.id+i],busy=ph?.busy;return ['',top(ord(s.rounds.length+1)+' round','game')+`<main><h1>${esc(s.players[i])}</h1>
+  ${ph?`<img class="shot" src="${ph.url}" alt="Photo of the cards">`:''}
+  ${ph?.problem==='code'?`<form id="codeform"><label class="f" for="code">Access code for photo reading</label><div class="add"><input type="text" id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="icon" aria-label="Save code">${icon('next')}</button></div><p class="dim" style="margin-top:8px">${ph.wrong?'That code did not work. ':''}You only need to enter it once on this phone.</p></form>`
+  :ph?.problem?`<div class="note" role="alert" style="margin-bottom:12px">${PROBLEM[ph.problem]||PROBLEM.ai_failed}<br><button class="link" data-a="again">Try again</button></div>`:''}
+  ${h.read&&!busy?`<p class="note" role="status">${!h.cards.length&&!h.unsure?'No cards found in the photo.':'Compare the cards with the photo before you save.'}${h.unsure?` <b>${plural(h.unsure,'card')} could not be read. Add ${h.unsure===1?'it':'them'} below.</b>`:''}</p>`:''}
+  <div class="two"><label class="btn cam">${ph||h.read?'Retake photo':'Take photo'}<input type="file" id="photo" accept="image/*" capture="environment"></label><button class="btn" data-a="out">No cards left</button></div>
   <div class="hand" aria-live="polite">${busy?'<p>Reading cards…</p>':h.cards.length?h.cards.map((c,k)=>`<button data-a="uncard" data-i="${k}" aria-label="Remove ${cardName(c)}">${card(c)}</button>`).join(''):'<p>Take a photo or add cards below</p>'}</div>
   ${h.cards.length&&!busy?'<p class="dim" style="margin-top:8px">Tap a card to remove it.</p>':''}
   <h2>Add a card</h2><div class="cols">${Object.keys(HEX).map(c=>`<button data-a="pick" data-i="${c}" aria-label="${COLOR[c]}" aria-pressed="${S.pick===c}" style="background:${c==='w'?'conic-gradient(#0b57c2 25%,#1c7a30 0 50%,#ffc71f 0 75%,#cf1f28 0)':HEX[c]}"></button>`).join('')}</div>
@@ -177,11 +183,21 @@ rules:()=>['',top('Home','home')+`<main><h1>Classic rules</h1>
   <h2>Challenging a Wild Draw Four</h2><p>The player who has to draw may challenge. If the card was played against the rule, the person who played it draws 4 instead. If it was allowed, the challenger draws 6.</p>
   <h2>Scoring in this app</h2><p>After each round, everyone adds up the cards left in their own hand. The player who went out gets 0. If the last card was a Draw Two or Wild Draw Four, the next player draws first and those cards count.</p><p>There is no points limit. When you finish the session, the lowest total wins.</p></main>`]
 };
+const PROBLEM={
+  offline:'Could not reach the server. Check your internet, or add the cards by hand.',
+  no_server:'Photo reading is not set up at this address. Add the cards by hand.',
+  not_configured:'Photo reading is not set up yet: the key or access code is missing on the server.',
+  bad_key:'The AI key on the server was not accepted.',
+  no_credit:'The AI account has run out of credit.',
+  busy:'The AI is busy. Try again in a minute, or add the cards by hand.',
+  bad_image:'This photo could not be opened. Take another one.',
+  ai_failed:'The photo could not be read. Try again, or add the cards by hand.'
+};
 function playing(s){const n=s.rounds.length;return [GROUND[n%4],top(s.name,'home')+`<main><h1 class="big">${ord(n+1)} round is in progress</h1>
   ${n?`<ul class="stand">${ranking(s).map(p=>`<li><span>${esc(p.name)}</span><b>${p.pts}</b></li>`).join('')}</ul>`:`<p style="font-size:18px">${s.players.map(esc).join(', ')}</p>`}</main>
   <footer><button class="btn" data-a="finishround">Finish round</button>${n?'<button class="btn alt" data-a="toresults">Back to results</button>':''}</footer>`]}
 function collecting(s){const left=s.pending.filter(h=>!h.done).length;return ['',top(s.name,'home')+`<main><h1>Count the ${ord(s.rounds.length+1)} round</h1><p class="dim">Choose a player and take a picture of the cards they have left.</p>
-  <ul class="rows">${s.players.map((p,i)=>{const h=s.pending[i];return `<li><button class="row" data-a="hand" data-i="${i}"><span class="n">${esc(p)}<small>${!h.done?'Not counted yet':h.cards.length?plural(h.cards.length,'card'):'Went out'}</small></span>${h.done?`<span class="pts">${handPoints(h.cards)}</span>`:`<span class="icon">${icon('next')}</span>`}</button></li>`}).join('')}</ul>${err()}</main>
+  <ul class="rows">${s.players.map((p,i)=>{const h=s.pending[i];return `<li><button class="row" data-a="hand" data-i="${i}"><span class="n">${esc(p)}<small>${photos[s.id+i]?.busy?'Reading cards…':!h.done?(photos[s.id+i]?.problem?'Photo not read':h.cards.length||h.read?'Check the cards':'Not counted yet'):h.cards.length?plural(h.cards.length,'card'):'Went out'}</small></span>${h.done?`<span class="pts">${handPoints(h.cards)}</span>`:`<span class="icon">${icon('next')}</span>`}</button></li>`}).join('')}</ul>${err()}</main>
   <footer><button class="btn go" data-a="calc">${left?plural(left,'player')+' left':'Calculate results'}</button><button class="btn" data-a="cancelround">Keep playing this round</button></footer>`]}
 function results(s){const r=ranking(s),done=s.status==='done',max=Math.max(1,...r.map(p=>p.pts)),last=s.rounds.length-1,w=r.filter(p=>p.place===1);
   return ['',top(done?'History':s.name,done?'history':'home')+`<main>${done?`<h1>${esc(s.name)}</h1><div class="win"><div>${card('wW')}</div><span><strong>${esc(w.map(p=>p.name).join(' and '))} ${w.length>1?'win':'wins'}</strong>${plural(w[0].pts,'point')} after ${plural(last+1,'round')}</span></div>`:`<h1>Results after ${plural(last+1,'round')}</h1>`}
@@ -211,11 +227,12 @@ const act={
   toresults(){cur().status='results';render(true)},
   hand(i){S.hand=+i;go('hand')},
   pick(c){S.pick=c;render()},
-  card(c){const h=cur().pending[S.hand];h.cards.push(c);h.done=false;render()},
+  card(c){const h=cur().pending[S.hand];if(isBusy())return;h.cards.push(c);h.done=false;render()},
   uncard(k){const h=cur().pending[S.hand];h.cards.splice(+k,1);h.done=false;render()},
-  out(){const s=cur(),h=s.pending[S.hand];if(!setOut(s,S.hand))return render();reading=null;h.cards=[];h.simulated=false;h.done=true;go('game')},
-  savehand(){const s=cur(),h=s.pending[S.hand];if(reading!==null)return;
+  out(){const s=cur(),h=s.pending[S.hand];if(!setOut(s,S.hand))return render();dropPhoto(s.id+S.hand);h.cards=[];h.read=false;h.unsure=0;h.done=true;go('game')},
+  savehand(){const s=cur(),h=s.pending[S.hand];if(isBusy())return;
     if(!h.cards.length){error='Add cards, or choose “No cards left”.';return render()}h.done=true;go('game')},
+  again(){readPhoto(cur(),S.hand)},
   calc(){const s=cur();if(s.pending.some(h=>!h.done)){error='Count every player first.';return render()}
     s.rounds.push(s.pending.map(h=>h.cards));delete s.pending;clearPhotos();s.status='results';s.at=Date.now();render(true)},
   editround(){const s=cur();s.pending=s.rounds.pop().map(cards=>({cards,done:true}));s.status='collecting';render(true)},
@@ -226,16 +243,47 @@ const act={
   forget(n){const k='person:'+n;if(armed!==k){armed=k;return render()}S.people=S.people.filter(p=>p!==n);render()},
   del(id){if(armed!==id){armed=id;return render()}S.sessions=S.sessions.filter(s=>s.id!==id);render()}
 };
-function clearPhotos(){Object.values(photos).forEach(u=>URL.revokeObjectURL(u));photos={};reading=null}
-// Stand-in for the photo reader planned for step 3: returns a random hand.
-function sampleHand(){const n=1+Math.floor(Math.random()*6);return Array.from({length:n},()=>{const c='rbgy'[Math.floor(Math.random()*4)],k=Math.floor(Math.random()*15);return k<13?c+VALUES[k]:'w'+'WF'[k-13]})}
+const isBusy=()=>!!photos[cur().id+S.hand]?.busy;
+function dropPhoto(k){if(photos[k]){URL.revokeObjectURL(photos[k].url);delete photos[k]}}
+function clearPhotos(){Object.keys(photos).forEach(dropPhoto)}
+// Shrinks the photo so it uploads quickly, and returns it as base64 JPEG.
+async function shrink(url){
+  const img=new Image();img.src=url;await img.decode();
+  const k=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+  c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.85).split(',')[1];
+}
+async function askServer(url){
+  const code=getCode();if(!code)return {error:'code'};
+  let image;try{image=await shrink(url)}catch{return {error:'bad_image'}}
+  let res;
+  try{res=await fetch('api/read-cards',{method:'POST',headers:{'content-type':'application/json','x-app-code':encodeURIComponent(code)},body:JSON.stringify({image}),signal:AbortSignal.timeout(95e3)})}
+  catch{return {error:'offline'}}
+  if(res.status===404||res.status===405)return {error:'no_server'};
+  let out;try{out=await res.json()}catch{return {error:'ai_failed'}}
+  if(out.error==='wrong_code'){setCode('');return {error:'code',wrong:true}}
+  return Array.isArray(out.cards)||out.error?out:{error:'ai_failed'};
+}
+// Several photos can be read at once, so you can go on to the next player while this runs.
+async function readPhoto(s,i){
+  const h=s.pending[i],ph=photos[s.id+i];if(!ph||ph.busy)return;
+  ph.busy=true;ph.problem=null;render();
+  const out=await askServer(ph.url);
+  if(photos[s.id+i]!==ph||s.pending?.[i]!==h)return; // retaken, cleared or cancelled meanwhile
+  ph.busy=false;
+  if(out.error){ph.problem=out.error;ph.wrong=out.wrong}
+  else{h.cards=out.cards;h.unsure=out.unreadable||0;h.read=true}
+  if(['game','hand'].includes(location.hash.slice(1)))render();else save();
+}
 
 // ---------- rendering ----------
 function render(up){
   let r=location.hash.slice(1);const s=cur();
   if(!screens[r]||(r==='setup'&&!S.draft)||(r==='game'&&!s)||(r==='hand'&&!s?.pending))r=r==='hand'&&s?'game':'home';
+  const typed=document.getElementById('code')?.value;
   const [ground,html]=screens[r]();
-  app.className=ground?'fill '+ground:'';app.innerHTML=html;error='';save();
+  app.className=ground?'fill '+ground:'';app.innerHTML=html;error='';if(typed&&document.getElementById('code'))document.getElementById('code').value=typed;save();
   // Colour the strips around the screen on phones.
   const back=ground?getComputedStyle(app).backgroundColor:'';
   document.documentElement.style.background=document.body.style.background=back;
@@ -249,13 +297,13 @@ app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='personform'){const n=document.getElementById('person').value.trim();
     if(n&&known(n))error=known(n)+' is already saved.';else if(n)remember(n);
     armed=null;render();document.getElementById('person').focus();return}
+  if(e.target.id==='codeform'){const c=document.getElementById('code').value.trim();if(c){setCode(c);readPhoto(cur(),S.hand)}return}
   addPlayer();render();document.getElementById('pname').focus()});
 app.addEventListener('change',e=>{
   if(e.target.id==='saved'&&e.target.value){const typed=S.draft.typed;S.draft.typed=e.target.value;addPlayer();S.draft.typed=typed;return render()}
   if(e.target.id!=='photo'||!e.target.files[0])return;
-  const s=cur(),i=S.hand,h=s.pending[i],k=s.id+i;if(photos[k])URL.revokeObjectURL(photos[k]);photos[k]=URL.createObjectURL(e.target.files[0]);
-  h.cards=[];h.done=false;h.simulated=false;reading=i;render();
-  setTimeout(()=>{if(reading!==i||s.pending?.[i]!==h)return;reading=null;h.cards=sampleHand();h.simulated=true;render()},900)});
+  const s=cur(),i=S.hand,h=s.pending[i],k=s.id+i;dropPhoto(k);photos[k]={url:URL.createObjectURL(e.target.files[0])};
+  h.cards=[];h.done=false;h.read=false;h.unsure=0;readPhoto(s,i)});
 render();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
