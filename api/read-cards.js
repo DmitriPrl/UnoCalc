@@ -6,11 +6,13 @@
 //                      Without it anyone who finds this address could spend money on the key.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
-import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
+import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 
 export const config = { maxDuration: 90 };
 
-const MODEL = 'claude-opus-5-6';
+// The cheapest current Claude model, about 0.1 cent a photo. If it misreads cards too often,
+// 'claude-sonnet-5-6' and then 'claude-opus-5-6' cost more; nothing else has to change.
+const MODEL = 'claude-haiku-5-5';
 const MAX_IMAGE_CHARS = 4_000_000; // Vercel accepts request bodies up to 4.5 MB
 const MAX_CARDS = 108;
 
@@ -21,8 +23,8 @@ const PROMPT = `This photo shows the UNO cards a player still holds at the end o
 
 Each entry is a colour letter followed by a value character.
 Colours: r red, b blue, g green, y yellow.
-Values: 0-9 for number cards, S for Skip (crossed-out circle), R for Reverse (two arrows), D for Draw Two (+2).
-Wild cards have no colour: wW is Wild, wF is Wild Draw Four (+4).
+Values: 0-9 for number cards, S for Skip (a circle with a bar through it, unlike the digit 0, which has no bar), R for Reverse (two arrows), D for Draw Two (+2).
+Wild cards have no colour: wW is Wild (black, with a small four-colour oval in the corner), wF is Wild Draw Four (black, with +4 in the corner).
 
 Cards are often fanned out, overlapping, rotated or upside down. The small symbol in a card's corner is enough to identify it, and the same card can show symbols in two corners, so count cards and not symbols. Two identical cards are two entries. Tell 6 from 9 by the line under the digit.
 
@@ -56,18 +58,16 @@ export async function POST(request) {
 
   try {
     const client = new Anthropic({ timeout: 40_000, maxRetries: 1 });
-    const reply = await client.beta.messages.parse({
+    const reply = await client.messages.parse({
       model: MODEL,
       max_tokens: 16000,
-      output_config: { effort: 'medium', format: betaJSONSchemaOutputFormat(SCHEMA) },
-      // If the model declines a photo by mistake, the API retries it on another model.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      output_config: { effort: 'medium', format: jsonSchemaOutputFormat(SCHEMA) },
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
         { type: 'text', text: PROMPT },
       ] }],
     });
+    console.log(`${MODEL}: ${reply.usage.input_tokens} tokens in, ${reply.usage.output_tokens} out`);
     const out = reply.parsed_output;
     if (reply.stop_reason !== 'end_turn' || !Array.isArray(out?.cards) || out.cards.length > MAX_CARDS || !out.cards.every(c => CARDS.includes(c))) {
       console.error('No usable answer:', reply.stop_reason);
