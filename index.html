@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UnoCalc prototype</title>
+<meta name="claude:search" content="Clickable phone prototype of a score keeper for the UNO card game. Start a session, add players, finish rounds, enter each hand as cards and see totals or a round-by-round table, with a history of games and a rules page. Bold red, blue, green and yellow card look. Photo reading is simulated with sample cards.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#cf1f28">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#18181b);--ink:light-dark(#1b1b1f,#f5f5f6);--soft:light-dark(#f1efec,#2a2a2f);--dim:light-dark(#5f5c58,#b4b2b8);--red:#cf1f28;--blue:#0b57c2;--green:#1c7a30;--yellow:#ffc71f;--bad:light-dark(#b3121b,#ff8f8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+#app{min-height:100%;display:flex;flex-direction:column}
+#app.fill{background:var(--g);color:var(--t)}
+.fill.red{--g:var(--red);--t:#fff}.fill.blue{--g:var(--blue);--t:#fff}.fill.green{--g:var(--green);--t:#fff}.fill.yellow{--g:var(--yellow);--t:#1b1b1f}
+header,main,footer{width:100%;max-width:560px;margin-inline:auto;padding-inline:20px}
+header{display:flex;align-items:center;gap:8px;padding-block:10px;padding-left:8px;min-height:64px}
+header b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{flex:1;padding-bottom:28px}
+footer{position:sticky;bottom:0;display:grid;gap:10px;padding-block:12px 20px;background:var(--bg)}
+.fill footer{background:var(--g)}
+h1{font-size:34px;line-height:1.08;font-weight:900;margin:4px 0 16px;overflow-wrap:anywhere}
+h2{font-size:20px;line-height:1.2;font-weight:700;margin:28px 0 10px}
+p{margin:0 0 12px}.dim{color:var(--dim)}.err{color:var(--bad);font-weight:500;min-height:24px;margin:8px 0 0}
+button,.btn{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;width:100%;padding:10px 18px;border-radius:14px;font-weight:700;font-size:18px;background:var(--soft);text-align:center}
+.btn.go{background:var(--red);color:#fff}.fill .btn{background:#fff;color:#1b1b1f}.fill .btn.alt{background:none;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+.icon{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+.icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid light-dark(#1b1b1f,#fff);outline-offset:2px}.fill :focus-visible{outline-color:currentColor}
+label.f{display:block;font-weight:700;margin-bottom:6px}
+input[type=text]{width:100%;height:52px;padding:0 16px;border:2px solid transparent;border-radius:14px;background:var(--soft);color:var(--ink);font:inherit;font-size:17px}
+input[type=text]:focus{border-color:var(--blue);outline:0}
+.add{display:flex;gap:8px}.add button{width:52px;height:52px;border-radius:14px;background:var(--blue);color:#fff}
+ul{list-style:none;margin:0;padding:0}
+.rows li{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid var(--soft)}
+.rows li>button.row{display:flex;align-items:center;gap:12px;flex:1;min-height:60px;text-align:left;padding:6px 0}
+.rows .n{flex:1;font-weight:500;font-size:18px;overflow-wrap:anywhere}.rows small{display:block;font-size:14px;font-weight:400;color:var(--dim)}
+.pts{font-weight:900;font-size:22px;font-variant-numeric:tabular-nums}
+.tag{font-size:14px;font-weight:500;padding:4px 10px;border-radius:99px;background:var(--soft);white-space:nowrap}.tag.y{background:var(--yellow);color:#1b1b1f}
+.card{display:block;width:100%;height:auto}
+.fan{position:relative;height:min(46vh,340px);margin-top:12px}
+.fan div{position:absolute;left:50%;bottom:0;width:min(34vw,150px);transform-origin:50% 130%;filter:drop-shadow(0 4px 0 #0003)}
+.type{display:flex;align-items:center;gap:18px;width:100%;padding:16px;border-radius:18px;background:var(--red);color:#fff;text-align:left}
+.type div{width:64px;flex:none}.type strong{display:block;font-size:24px;font-weight:900}
+.big{font-size:clamp(44px,14vw,68px);font-weight:900;line-height:1;margin:6vh 0 28px}
+.fill .stand li{display:flex;gap:12px;padding:10px 0;font-size:18px;border-top:2px solid color-mix(in srgb,currentColor 25%,transparent)}.stand span{flex:1;overflow-wrap:anywhere}
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;padding:14px;border-radius:18px;background:var(--soft);min-height:116px}
+.hand button,.pick button{padding:0;border-radius:8px}.hand p{grid-column:1/-1;margin:auto;color:var(--dim);text-align:center}
+.pick{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.cols{display:flex;gap:8px;margin-bottom:12px}.cols button{flex:1;height:44px;border-radius:12px}.cols [aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.two .btn{font-size:16px}
+.cam{position:relative;overflow:hidden}.cam input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.cam:focus-within{outline:3px solid var(--ink)}
+.shot{width:100%;max-height:200px;object-fit:cover;border-radius:18px;display:block;margin-bottom:12px}
+.note{background:var(--yellow);color:#1b1b1f;padding:10px 14px;border-radius:12px;font-size:15px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:14px;padding:4px;margin-bottom:14px}.tabs button{min-height:44px;border-radius:11px;font-weight:500}.tabs [aria-selected=true]{background:var(--bg);font-weight:700}
+.bar{height:10px;border-radius:9px;background:var(--soft);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue);border-radius:9px}
+.rank li{padding:12px 0}.rank .l{display:flex;align-items:baseline;gap:10px}.rank .l span{flex:1;font-size:18px;font-weight:500;overflow-wrap:anywhere}.rank .w i{background:var(--yellow)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:12px 10px;text-align:right;border-bottom:1px solid var(--soft);white-space:nowrap}th.name{text-align:left;position:sticky;left:0;background:var(--bg)}
+thead th{max-width:110px;overflow:hidden;text-overflow:ellipsis}tfoot td,tfoot th{font-weight:900;border:0}
+.win{display:flex;gap:16px;align-items:center;background:var(--yellow);color:#1b1b1f;border-radius:18px;padding:18px;margin-bottom:18px}.win div{width:56px;flex:none;transform:rotate(-8deg)}.win strong{display:block;font-size:24px;line-height:1.15;font-weight:900;overflow-wrap:anywhere}
+.val{display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--soft)}
+.link{min-height:44px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+{
+const KEY='unocalc.v1', app=document.getElementById('app');
+const HEX={r:'#cf1f28',b:'#0b57c2',g:'#1c7a30',y:'#ffc71f',w:'#1b1b1f'}, COLOR={r:'Red',b:'Blue',g:'Green',y:'Yellow',w:'Wild'};
+const VALUES=['0','1','2','3','4','5','6','7','8','9','S','R','D'], NAME={S:'Skip',R:'Reverse',D:'Draw Two',W:'Wild',F:'Wild Draw Four'};
+const GROUND=['red','blue','green','yellow'];
+
+// ---------- scoring ----------
+// A card is two characters: colour (r b g y w) and value (0-9, S, R, D, W, F).
+const cardPoints=c=>/\d/.test(c[1])?+c[1]:/[SRD]/.test(c[1])?20:50;
+const handPoints=cards=>cards.reduce((n,c)=>n+cardPoints(c),0);
+const total=(s,i)=>s.rounds.reduce((n,r)=>n+handPoints(r[i]),0);
+// Lowest total first. Equal totals share a place.
+const ranking=s=>{
+  const l=s.players.map((name,i)=>({name,i,pts:total(s,i)})).sort((a,b)=>a.pts-b.pts);
+  l.forEach(p=>p.place=l.findIndex(q=>q.pts===p.pts)+1);
+  return l;
+};
+
+// ---------- state ----------
+const sample=()=>({id:'sample',sample:true,name:'Friday evening',players:['Anna','Mark','Lena'],status:'done',at:Date.now()-864e5,
+  rounds:[[[],['r7','bS','y3'],['g9','wW']],[['b4','r4'],[],['yD','g1']],[['g2'],['r8','b8'],[]]]});
+let S={sessions:[sample()],cur:null,draft:null,hand:0,tab:'total',pick:'r'};
+try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const cur=()=>S.sessions.find(s=>s.id===S.cur);
+let photos={}, reading=null, armed=null, error='';
+
+// ---------- helpers ----------
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const ord=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
+const when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const cardName=c=>c[0]==='w'?NAME[c[1]]:COLOR[c[0]]+' '+(NAME[c[1]]||c[1]);
+const ICON={back:'<path d="M15 5l-7 7 7 7"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',next:'<path d="M9 5l7 7-7 7"/>'};
+const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+function card(c){
+  const col=HEX[c[0]], v=c[1], wild=c[0]==='w';
+  const oval=wild
+    ?`<g transform="rotate(25 30 45)"><path fill="#cf1f28" d="M30 45V12A20 33 0 0 0 10 45z"/><path fill="#0b57c2" d="M30 45V12A20 33 0 0 1 50 45z"/><path fill="#1c7a30" d="M30 45V78A20 33 0 0 0 50 45z"/><path fill="#ffc71f" d="M30 45V78A20 33 0 0 1 10 45z"/></g>`
+    :`<ellipse cx="30" cy="45" rx="20" ry="33" fill="#fff" transform="rotate(25 30 45)"/>`;
+  const txt=t=>`<text x="30" y="57" font-size="${t.length>1?28:36}" font-weight="900" text-anchor="middle" fill="${wild?'#fff':col}" stroke="#1b1b1f" stroke-width="3" paint-order="stroke" font-family="Rubik,Arial Black,sans-serif">${t}</text>`;
+  const line=(d,f='none')=>`<path d="${d}" fill="${f}" stroke="#1b1b1f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="${f}" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const mark=v==='S'?line('M30 33a12 12 0 1 0 .01 0M22 53L38 37'):v==='R'?line('M22 55V35M16 41l6-7 6 7M38 35v20M32 49l6 7 6-7'):v==='W'?'':txt(v==='D'?'+2':v==='F'?'+4':v);
+  return `<svg class="card" viewBox="0 0 60 90" role="img" aria-label="${cardName(c)}"><rect width="60" height="90" rx="8" fill="#fff"/><rect x="3.5" y="3.5" width="53" height="83" rx="5.5" fill="${col}"/>${oval}${mark}</svg>`;
+}
+const top=(title,to)=>`<header><button class="icon" data-a="${to}" aria-label="Back">${icon('back')}</button><b>${esc(title)}</b></header>`;
+const err=()=>`<p class="err" role="alert">${esc(error)}</p>`;
+const go=r=>{if(location.hash.slice(1)===r)render();else location.hash=r};
+
+// ---------- screens ----------
+const screens={
+home:()=>['red',`<main><div class="fan" aria-hidden="true">${['b7','gR','wF','yD','r1'].map((c,i)=>`<div style="transform:translateX(-50%) rotate(${(i-2)*15}deg)">${card(c)}</div>`).join('')}</div>
+  <h1 style="font-size:52px;margin-top:28px">UnoCalc</h1></main>
+  <footer><button class="btn" data-a="new">New game</button><button class="btn" data-a="history">Load game / History</button><button class="btn alt" data-a="rules">Rules</button></footer>`],
+
+new:()=>['',top('New game','home')+`<main><h1>Choose a game type</h1>
+  <button class="type" data-a="classic"><div>${card('r7')}</div><span><strong>Classic</strong>Lowest total wins. Play as many rounds as you like.</span></button>
+  <p class="dim" style="margin-top:18px">Other game types can be added here later.</p></main>`],
+
+setup:()=>{const d=S.draft;return ['',top('Classic','new')+`<main><h1>Who is playing?</h1>
+  <label class="f" for="sname">Session name</label><input type="text" id="sname" maxlength="60" autocomplete="off" value="${esc(d.name)}">
+  <h2 id="pl">Players</h2><form class="add" id="addform"><input type="text" id="pname" aria-labelledby="pl" placeholder="Player name" maxlength="24" autocomplete="off" enterkeyhint="done" value="${esc(d.typed)}"><button class="icon" aria-label="Add player">${icon('plus')}</button></form>${err()}
+  <ul class="rows">${d.players.map((p,i)=>`<li><span class="n">${esc(p)}</span><button class="icon" data-a="drop" data-i="${i}" aria-label="Remove ${esc(p)}">${icon('x')}</button></li>`).join('')}</ul></main>
+  <footer><button class="btn go" data-a="start">Start game</button></footer>`]},
+
+game:()=>{const s=cur();return s.status==='playing'?playing(s):s.status==='collecting'?collecting(s):results(s)},
+
+hand:()=>{const s=cur(),i=S.hand,h=s.pending[i],ph=photos[s.id+i],busy=reading===i;return ['',top(ord(s.rounds.length+1)+' round','game')+`<main><h1>${esc(s.players[i])}</h1>
+  ${ph?`<img class="shot" src="${ph}" alt="Photo of the cards">`:''}
+  ${h.simulated?'<p class="note">Prototype: the photo was not read. These are sample cards, so change them to the real ones.</p>':''}
+  <div class="two"><label class="btn cam">${ph?'Retake photo':'Take photo'}<input type="file" id="photo" accept="image/*" capture="environment"></label><button class="btn" data-a="out">No cards left</button></div>
+  <div class="hand" aria-live="polite">${busy?'<p>Reading cards…</p>':h.cards.length?h.cards.map((c,k)=>`<button data-a="uncard" data-i="${k}" aria-label="Remove ${cardName(c)}">${card(c)}</button>`).join(''):'<p>Take a photo or add cards below</p>'}</div>
+  ${h.cards.length&&!busy?'<p class="dim" style="margin-top:8px">Tap a card to remove it.</p>':''}
+  <h2>Add a card</h2><div class="cols">${Object.keys(HEX).map(c=>`<button data-a="pick" data-i="${c}" aria-label="${COLOR[c]}" aria-pressed="${S.pick===c}" style="background:${c==='w'?'conic-gradient(#0b57c2 25%,#1c7a30 0 50%,#ffc71f 0 75%,#cf1f28 0)':HEX[c]}"></button>`).join('')}</div>
+  <div class="pick">${(S.pick==='w'?['W','F']:VALUES).map(v=>`<button data-a="card" data-i="${S.pick+v}" aria-label="Add ${cardName(S.pick+v)}">${card(S.pick+v)}</button>`).join('')}</div>${err()}</main>
+  <footer><button class="btn go" data-a="savehand">Save ${plural(handPoints(h.cards),'point')}</button></footer>`]},
+
+history:()=>{const row=s=>{const r=ranking(s);return `<li><button class="row" data-a="open" data-i="${s.id}"><span class="n">${esc(s.name)}<small>${s.status==='done'?esc(r.filter(p=>p.place===1).map(p=>p.name).join(' and '))+' won, ':''}${plural(s.rounds.length,'round')}, ${plural(s.players.length,'player')}${s.sample?' (sample)':''}</small></span>${s.status==='done'?'':'<span class="tag y">Continue</span>'}</button><button class="${armed===s.id?'link':'icon'}" data-a="del" data-i="${s.id}" aria-label="Delete ${esc(s.name)}">${armed===s.id?'Delete?':icon('x')}</button></li>`};
+  const l=[...S.sessions].sort((a,b)=>b.at-a.at),open=l.filter(s=>s.status!=='done'),done=l.filter(s=>s.status==='done');
+  return ['',top('Home','home')+`<main><h1>Load game / History</h1>${open.length?`<h2>In progress</h2><ul class="rows">${open.map(row).join('')}</ul>`:''}${done.length?`<h2>Finished</h2><ul class="rows">${done.map(row).join('')}</ul>`:''}${l.length?'':'<p>No games yet. Games appear here as soon as you start them.</p><button class="btn go" data-a="new">New game</button>'}</main>`]},
+
+rules:()=>['',top('Home','home')+`<main><h1>Classic rules</h1>
+  <p>Get rid of all your cards first. The round ends the moment someone plays their last card.</p>
+  <h2>A turn</h2><p>Everyone starts with 7 cards. Match the top card of the discard pile by colour, number or symbol, or play a wild card. If you can't, draw one card. You may play it at once if it fits.</p>
+  <h2>One card left</h2><p>Say “UNO” when you play your second-to-last card. If someone catches you before the next player starts their turn, draw 2 cards.</p>
+  <h2>Special cards and points</h2>
+  ${[['r5','Number card','No special effect.','Face value'],['bS','Skip','The next player loses their turn.','20'],['gR','Reverse','Play changes direction. With two players it works like Skip.','20'],['yD','Draw Two','The next player draws 2 and loses their turn.','20'],['wW','Wild','Choose the colour. You can play it on any card.','50'],['wF','Wild Draw Four','Choose the colour. The next player draws 4 and loses their turn. Only allowed when you have no card of the current colour.','50']].map(([c,n,t,p])=>`<div class="val"><div>${card(c)}</div><div><b>${n}</b><br>${t}</div><b>${p}</b></div>`).join('')}
+  <h2>Challenging a Wild Draw Four</h2><p>The player who has to draw may challenge. If the card was played against the rule, the person who played it draws 4 instead. If it was allowed, the challenger draws 6.</p>
+  <h2>Scoring in this app</h2><p>After each round, everyone adds up the cards left in their own hand. The player who went out gets 0. If the last card was a Draw Two or Wild Draw Four, the next player draws first and those cards count.</p><p>There is no points limit. When you finish the session, the lowest total wins.</p></main>`]
+};
+function playing(s){const n=s.rounds.length;return [GROUND[n%4],top(s.name,'home')+`<main><h1 class="big">${ord(n+1)} round is in progress</h1>
+  ${n?`<ul class="stand">${ranking(s).map(p=>`<li><span>${esc(p.name)}</span><b>${p.pts}</b></li>`).join('')}</ul>`:`<p style="font-size:18px">${s.players.map(esc).join(', ')}</p>`}</main>
+  <footer><button class="btn" data-a="finishround">Finish round</button>${n?'<button class="btn alt" data-a="toresults">Back to results</button>':''}</footer>`]}
+function collecting(s){const left=s.pending.filter(h=>!h.done).length;return ['',top(s.name,'home')+`<main><h1>Count the ${ord(s.rounds.length+1)} round</h1><p class="dim">Choose a player and take a picture of the cards they have left.</p>
+  <ul class="rows">${s.players.map((p,i)=>{const h=s.pending[i];return `<li><button class="row" data-a="hand" data-i="${i}"><span class="n">${esc(p)}<small>${!h.done?'Not counted yet':h.cards.length?plural(h.cards.length,'card'):'Went out'}</small></span>${h.done?`<span class="pts">${handPoints(h.cards)}</span>`:`<span class="icon">${icon('next')}</span>`}</button></li>`}).join('')}</ul>${err()}</main>
+  <footer><button class="btn go" data-a="calc">${left?plural(left,'player')+' left':'Calculate results'}</button><button class="btn" data-a="cancelround">Keep playing this round</button></footer>`]}
+function results(s){const r=ranking(s),done=s.status==='done',max=Math.max(1,...r.map(p=>p.pts)),last=s.rounds.length-1,w=r.filter(p=>p.place===1);
+  return ['',top(done?'History':s.name,done?'history':'home')+`<main>${done?`<h1>${esc(s.name)}</h1><div class="win"><div>${card('wW')}</div><span><strong>${esc(w.map(p=>p.name).join(' and '))} ${w.length>1?'win':'wins'}</strong>${plural(w[0].pts,'point')} after ${plural(last+1,'round')}</span></div>`:`<h1>Results after ${plural(last+1,'round')}</h1>`}
+  <div class="tabs" role="tablist">${[['total','Total'],['rounds','By rounds']].map(([k,t])=>`<button role="tab" data-a="tab" data-i="${k}" aria-selected="${S.tab===k}">${t}</button>`).join('')}</div>
+  ${S.tab==='total'?`<ul class="rank">${r.map(p=>`<li class="${p.place===1?'w':''}"><div class="l"><b>${p.place}</b><span>${esc(p.name)}</span>${done?'':`<small class="dim">+${handPoints(s.rounds[last][p.i])}</small>`}<b class="pts">${p.pts}</b></div><div class="bar"><i style="width:${p.pts/max*100}%"></i></div></li>`).join('')}</ul><p class="dim">Fewer points is better.</p>`
+  :`<div class="scroll" tabindex="0"><table><thead><tr><th class="name">Round</th>${s.players.map(p=>`<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${s.rounds.map((x,n)=>`<tr><th class="name">${n+1}</th>${x.map(h=>`<td>${handPoints(h)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><th class="name">Total</th>${s.players.map((_,i)=>`<td>${total(s,i)}</td>`).join('')}</tr></tfoot></table></div>`}
+  ${done?'':`<button class="link" data-a="editround">Correct the ${ord(last+1)} round</button>`}</main>
+  ${done?'':`<footer><button class="btn go" data-a="next">Next round</button><button class="btn" data-a="finish">${armed==='finish'?'Tap again to finish for good':'Finish session'}</button></footer>`}`]}
+
+// ---------- actions ----------
+const blank=s=>s.players.map(()=>({cards:[],done:false}));
+const addPlayer=()=>{const d=S.draft,n=d.typed.trim();if(!n)return true;
+  if(d.players.some(p=>p.toLowerCase()===n.toLowerCase())){error=n+' is already in the list.';return false}
+  if(d.players.length>=10){error='Up to 10 players can play.';return false}
+  d.players.push(n);d.typed='';return true};
+const setOut=(s,i)=>{const other=s.pending.findIndex((h,k)=>k!==i&&h.done&&!h.cards.length);
+  if(other>=0){error=s.players[other]+' already went out this round.';return false}return true};
+const act={
+  home:()=>go('home'),new:()=>go('new'),history:()=>go('history'),rules:()=>go('rules'),game:()=>go('game'),
+  classic(){S.draft={name:when(Date.now()),players:[],typed:''};go('setup')},
+  drop(i){S.draft.players.splice(+i,1);render()},
+  start(){const d=S.draft;if(!addPlayer())return render();if(d.players.length<2){error='Add at least 2 players.';return render()}
+    const s={id:'s'+Date.now(),name:d.name.trim()||when(Date.now()),players:d.players,rounds:[],status:'playing',at:Date.now()};
+    S.sessions.push(s);S.cur=s.id;S.draft=null;S.tab='total';location.replace('#game')},
+  finishround(){const s=cur();s.pending=blank(s);clearPhotos();s.status='collecting';render(true)},
+  cancelround(){const s=cur();if(s.pending.some(h=>h.done)&&armed!=='cancel'){armed='cancel';error='This clears the cards you counted. Tap “Keep playing” again to confirm.';return render()}delete s.pending;s.status='playing';render(true)},
+  toresults(){cur().status='results';render(true)},
+  hand(i){S.hand=+i;go('hand')},
+  pick(c){S.pick=c;render()},
+  card(c){const h=cur().pending[S.hand];h.cards.push(c);h.done=false;render()},
+  uncard(k){const h=cur().pending[S.hand];h.cards.splice(+k,1);h.done=false;render()},
+  out(){const s=cur(),h=s.pending[S.hand];if(!setOut(s,S.hand))return render();reading=null;h.cards=[];h.simulated=false;h.done=true;go('game')},
+  savehand(){const s=cur(),h=s.pending[S.hand];if(reading!==null)return;
+    if(!h.cards.length){error='Add cards, or choose “No cards left”.';return render()}h.done=true;go('game')},
+  calc(){const s=cur();if(s.pending.some(h=>!h.done)){error='Count every player first.';return render()}
+    s.rounds.push(s.pending.map(h=>h.cards));delete s.pending;clearPhotos();s.status='results';s.at=Date.now();render(true)},
+  editround(){const s=cur();s.pending=s.rounds.pop().map(cards=>({cards,done:true}));s.status='collecting';render(true)},
+  next(){cur().status='playing';render(true)},
+  finish(){if(armed!=='finish'){armed='finish';return render()}const s=cur();s.status='done';s.at=Date.now();render(true)},
+  tab(t){S.tab=t;render()},
+  open(id){S.cur=id;S.tab='total';go('game')},
+  del(id){if(armed!==id){armed=id;return render()}S.sessions=S.sessions.filter(s=>s.id!==id);render()}
+};
+function clearPhotos(){Object.values(photos).forEach(u=>URL.revokeObjectURL(u));photos={};reading=null}
+// Stand-in for the photo reader planned for step 3: returns a random hand.
+function sampleHand(){const n=1+Math.floor(Math.random()*6);return Array.from({length:n},()=>{const c='rbgy'[Math.floor(Math.random()*4)],k=Math.floor(Math.random()*15);return k<13?c+VALUES[k]:'w'+'WF'[k-13]})}
+
+// ---------- rendering ----------
+function render(up){
+  let r=location.hash.slice(1);const s=cur();
+  if(!screens[r]||(r==='setup'&&!S.draft)||(r==='game'&&!s)||(r==='hand'&&!s?.pending))r=r==='hand'&&s?'game':'home';
+  const [ground,html]=screens[r]();
+  app.className=ground?'fill '+ground:'';app.innerHTML=html;error='';save();
+  if(up===true)scrollTo(0,0);
+}
+addEventListener('hashchange',()=>{armed=null;render(true)});
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const was=armed;act[b.dataset.a](b.dataset.i);if(armed&&armed===was){armed=null}});
+app.addEventListener('input',e=>{if(e.target.id==='sname')S.draft.name=e.target.value;if(e.target.id==='pname')S.draft.typed=e.target.value;save()});
+app.addEventListener('submit',e=>{e.preventDefault();addPlayer();render();document.getElementById('pname').focus()});
+app.addEventListener('change',e=>{if(e.target.id!=='photo'||!e.target.files[0])return;
+  const s=cur(),i=S.hand,h=s.pending[i],k=s.id+i;if(photos[k])URL.revokeObjectURL(photos[k]);photos[k]=URL.createObjectURL(e.target.files[0]);
+  h.cards=[];h.done=false;h.simulated=false;reading=i;render();
+  setTimeout(()=>{if(reading!==i||s.pending?.[i]!==h)return;reading=null;h.cards=sampleHand();h.simulated=true;render()},900)});
+render();
+}
+</script>
+</body>
+</html>
