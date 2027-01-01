@@ -91,7 +91,7 @@ thead th{max-width:110px;overflow:hidden;text-overflow:ellipsis}tfoot td,tfoot t
 <script>
 {
 // Shown on the home screen. Change it together with CHANGELOG.md.
-const VERSION='01.06';
+const VERSION='01.07';
 const KEY='unocalc.v1', app=document.getElementById('app');
 const HEX={r:'#cf1f28',b:'#0b57c2',g:'#1c7a30',y:'#ffc71f',w:'#1b1b1f'}, COLOR={r:'Red',b:'Blue',g:'Green',y:'Yellow',w:'Wild'};
 const VALUES=['0','1','2','3','4','5','6','7','8','9','S','R','D'], NAME={S:'Skip',R:'Reverse',D:'Draw Two',W:'Wild',F:'Wild Draw Four'};
@@ -259,17 +259,18 @@ const act={
 const isBusy=()=>!!photos[cur().id+S.hand]?.busy;
 function dropPhoto(k){if(photos[k]){URL.revokeObjectURL(photos[k].url);delete photos[k]}}
 function clearPhotos(){Object.keys(photos).forEach(dropPhoto)}
-// Shrinks the photo so it uploads quickly, and returns it as base64 JPEG.
-async function shrink(url){
+// Draws the photo small enough to upload quickly, turned clockwise by 0, 90, 180 or 270 degrees.
+async function draw(url,turn=0){
   const img=new Image();img.src=url;await img.decode();
   const k=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
-  c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
-  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-  return c.toDataURL('image/jpeg',.85).split(',')[1];
+  const w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k),side=turn%180!==0,g=c.getContext('2d');
+  c.width=side?h:w;c.height=side?w:h;
+  g.translate(c.width/2,c.height/2);g.rotate(turn*Math.PI/180);g.drawImage(img,-w/2,-h/2,w,h);
+  return c;
 }
 async function askServer(url){
   const code=getCode();if(!code)return {error:'code'};
-  let image;try{image=await shrink(url)}catch{return {error:'bad_image'}}
+  let image;try{image=(await draw(url)).toDataURL('image/jpeg',.85).split(',')[1]}catch{return {error:'bad_image'}}
   let res;
   try{res=await fetch('api/read-cards',{method:'POST',headers:{'content-type':'application/json','x-app-code':encodeURIComponent(code)},body:JSON.stringify({image}),signal:AbortSignal.timeout(95e3)})}
   catch{return {error:'offline'}}
@@ -278,12 +279,21 @@ async function askServer(url){
   if(out.error==='wrong_code'){setCode('');return {error:'code',wrong:true}}
   return Array.isArray(out.cards)||out.error?out:{error:'ai_failed'};
 }
+// How far to turn a photo clockwise when the tops of the cards point to this edge.
+const TURN={right:270,bottom:180,left:90};
 // Several photos can be read at once, so you can go on to the next player while this runs.
 async function readPhoto(s,i){
   const h=s.pending[i],ph=photos[s.id+i];if(!ph||ph.busy)return;
   ph.busy=true;ph.problem=null;render();
-  const out=await askServer(ph.url);
-  if(photos[s.id+i]!==ph||s.pending?.[i]!==h)return; // retaken, cleared or cancelled meanwhile
+  const gone=()=>photos[s.id+i]!==ph||s.pending?.[i]!==h; // retaken, cleared or cancelled meanwhile
+  let out=await askServer(ph.url);if(gone())return;
+  // Cards are read worse upside down, so turn the photo and read it again, once per photo.
+  if(!out.error&&TURN[out.tops]&&!ph.turned){
+    const c=await draw(ph.url,TURN[out.tops]),blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));if(gone())return;
+    URL.revokeObjectURL(ph.url);ph.url=URL.createObjectURL(blob);ph.turned=true;
+    if(location.hash==='#hand')render();
+    out=await askServer(ph.url);if(gone())return;
+  }
   ph.busy=false;
   if(out.error){ph.problem=out.error;ph.wrong=out.wrong}
   else{h.cards=out.cards;h.unsure=out.unreadable||0;h.read=true}

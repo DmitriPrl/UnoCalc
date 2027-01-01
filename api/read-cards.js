@@ -19,24 +19,29 @@ const MAX_CARDS = 108;
 // The same two-character codes as in index.html: colour, then value.
 const CARDS = [...'rbgy'].flatMap(c => [...'0123456789SRD'].map(v => c + v)).concat('wW', 'wF');
 
+const TOPS = ['top', 'right', 'bottom', 'left'];
+
 const PROMPT = `This photo shows the UNO cards a player still holds at the end of a round. List every card, one entry per physical card, so that their points can be added up.
+
+First decide which way the photo is turned and answer in "tops": the edge of the photo that the tops of the corner digits and symbols point to. "top" means the photo is the right way up, "bottom" that it is upside down, "left" or "right" that it lies on its side. Judge by the corner symbols of fanned cards, where usually only one corner shows. A whole card looks the same either way up, so it does not count. If the cards point in different directions, go by most of them. If you cannot tell, answer "top".
 
 Each entry is a colour letter followed by a value character.
 Colours: r red, b blue, g green, y yellow.
 Values: 0-9 for number cards, S for Skip (a circle with a bar through it, unlike the digit 0, which has no bar), R for Reverse (two arrows), D for Draw Two (+2).
 Wild cards have no colour: wW is Wild (black, with a small four-colour oval in the corner), wF is Wild Draw Four (black, with +4 in the corner).
 
-Cards are often fanned out, overlapping, rotated or upside down. The small symbol in a card's corner is enough to identify it, and the same card can show symbols in two corners, so count cards and not symbols. Two identical cards are two entries. Tell 6 from 9 by the line under the digit.
+Cards are often fanned out, overlapping, rotated or upside down. The small symbol in a card's corner is enough to identify it, and the same card can show symbols in two corners, so count cards and not symbols. Two identical cards are two entries. Tell 6 from 9 by the line, which always marks the bottom of the digit, even when the card is upside down.
 
 Leave out cards that are face down and anything that is not an UNO card. If you can see that a card is there but cannot tell which one it is, do not guess: count it in "unreadable". If there are no UNO cards, return an empty list and 0.`;
 
 const SCHEMA = {
   type: 'object',
   properties: {
+    tops: { type: 'string', enum: TOPS, description: 'Edge of the photo that the tops of the corner symbols point to' },
     cards: { type: 'array', items: { type: 'string', enum: CARDS } },
     unreadable: { type: 'integer', description: 'Face-up cards that are visible but could not be identified' },
   },
-  required: ['cards', 'unreadable'],
+  required: ['tops', 'cards', 'unreadable'],
   additionalProperties: false,
 };
 
@@ -73,7 +78,7 @@ export async function POST(request) {
       console.error('No usable answer:', reply.stop_reason);
       return fail(502, 'ai_failed');
     }
-    return Response.json({ cards: out.cards, unreadable: Math.max(0, Math.trunc(out.unreadable) || 0) });
+    return Response.json({ tops: TOPS.includes(out.tops) ? out.tops : 'top', cards: out.cards, unreadable: Math.max(0, Math.trunc(out.unreadable) || 0) });
   } catch (e) {
     console.error('Claude API:', e?.status, e?.type, e?.message);
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return fail(500, 'bad_key');
